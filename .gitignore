@@ -1,0 +1,20 @@
+# Android
+tracker/.gradle/
+tracker/build/
+tracker/app/build/
+tracker/local.properties
+*.apk
+*.aab
+
+# iOS
+controller/*.xcodeproj
+controller/*.xcworkspace
+controller/DerivedData/
+controller/build/
+controller/Pods/
+
+# General
+.DS_Store
+.idea/
+*.iml
+*.hprof

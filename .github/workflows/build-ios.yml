@@ -1,0 +1,76 @@
+name: Build iOS
+
+on:
+  push:
+    paths: ['controller/**']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: controller
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache XcodeGen
+        uses: actions/cache@v4
+        id: xcodegen-cache
+        with:
+          path: /usr/local/bin/xcodegen
+          key: xcodegen-2.42.0
+
+      - name: Install XcodeGen
+        if: steps.xcodegen-cache.outputs.cache-hit != 'true'
+        run: brew install xcodegen
+
+      - name: Inject secrets
+        run: |
+          sed -i '' "s/PLACEHOLDER_BOT_TOKEN/${{ secrets.BOT_TOKEN }}/" Tag/Config.swift
+          sed -i '' "s/PLACEHOLDER_CHAT_ID/${{ secrets.CHAT_ID }}/" Tag/Config.swift
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: deriveddata-${{ hashFiles('controller/**/*.swift', 'controller/project.yml') }}
+          restore-keys: deriveddata-
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild build \
+            -project Tag.xcodeproj \
+            -scheme Tag \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=NO
+
+      - name: Archive
+        run: |
+          xcodebuild archive \
+            -project Tag.xcodeproj \
+            -scheme Tag \
+            -archivePath build/Tag.xcarchive \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Create IPA
+        run: |
+          mkdir -p build/Payload
+          cp -r build/Tag.xcarchive/Products/Applications/Tag.app build/Payload/
+          cd build && zip -r Tag-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tag-ios
+          path: controller/build/Tag-unsigned.ipa

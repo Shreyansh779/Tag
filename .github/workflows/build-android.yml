@@ -1,0 +1,51 @@
+name: Build Android APK
+
+on:
+  push:
+    paths: ['tracker/**']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tracker
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+
+      - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Inject secrets
+        run: |
+          sed -i "s/PLACEHOLDER_BOT_TOKEN/${{ secrets.BOT_TOKEN }}/" app/src/main/java/com/tag/tracker/Config.java
+          sed -i "s/PLACEHOLDER_CHAT_ID/${{ secrets.CHAT_ID }}/" app/src/main/java/com/tag/tracker/Config.java
+
+      - name: Build debug APK
+        run: |
+          gradle wrapper --gradle-version 8.7
+          ./gradlew assembleDebug
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tracker-apk
+          path: |
+            tracker/app/build/outputs/apk/debug/*.apk
+            tracker/app/build/outputs/apk/release/*.apk
