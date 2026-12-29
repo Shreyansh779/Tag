@@ -7,7 +7,7 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.tag.tracker"
+        applicationId "com.tag.service"
         minSdk 24
         targetSdk 34
         versionCode 1
