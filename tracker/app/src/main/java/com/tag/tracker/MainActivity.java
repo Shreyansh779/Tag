@@ -68,21 +68,13 @@ public class MainActivity extends Activity {
     }
 
     private void activate() {
-        // Start the tracker service
         Intent svc = new Intent(this, TrackerService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(svc);
         } else {
             startService(svc);
         }
-
-        // Hide launcher icon
-        getPackageManager().setComponentEnabledSetting(
-                new ComponentName(this, MainActivity.class),
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP);
-
-        status.setText("✓ Tracker active.\n\nApp icon is now hidden.\nTo reopen: Settings → Apps → System Service → Open");
+        status.setText("✓ Tracker active.\n\nSafe to close this screen.");
         Toast.makeText(this, "Tag activated", Toast.LENGTH_LONG).show();
     }
 }
