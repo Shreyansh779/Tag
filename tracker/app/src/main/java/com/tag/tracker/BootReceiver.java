@@ -8,14 +8,15 @@ import android.os.Build;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
-        String a = intent.getAction();
-        if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {
-            Intent svc = new Intent(ctx, TrackerService.class);
+        Intent svc = new Intent(ctx, TrackerService.class);
+        try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 ctx.startForegroundService(svc);
             } else {
                 ctx.startService(svc);
             }
+        } catch (Exception ignored) {
+            // May fail in direct-boot state before user unlock; next broadcast will retry.
         }
     }
 }

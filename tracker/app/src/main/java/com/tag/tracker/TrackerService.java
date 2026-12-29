@@ -1,6 +1,7 @@
 package com.tag.tracker;
 
 import android.app.*;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.*;
@@ -40,7 +41,22 @@ public class TrackerService extends Service {
             startForeground(NOTIF_ID, notif);
         }
         new Thread(this::poll, "tag-poll").start();
+        scheduleWatchdog();
         return START_STICKY;
+    }
+
+    /** Periodic alarm → BootReceiver → re-startForegroundService. Survives OEM background kill
+     *  and OOM. Does NOT survive a user Force Stop (alarms are cancelled with the app). */
+    private void scheduleWatchdog() {
+        AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        Intent i = new Intent("com.tag.service.WATCHDOG").setPackage(getPackageName());
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, flags);
+        am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + 15 * 60_000L,
+                15 * 60_000L, pi);
     }
 
     private void poll() {
