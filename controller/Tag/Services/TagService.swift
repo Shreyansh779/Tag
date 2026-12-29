@@ -13,14 +13,14 @@ class TagService: ObservableObject {
 
     private let store = MediaStore.shared
 
-    func requestLocation() { sendCommand("loc") }
-    func requestPhoto(_ cam: String = "r") { sendCommand("pic|\(cam)") }
-    func requestAudio(_ secs: Int = 10) { sendCommand("aud|\(secs)") }
-    func requestVideo(_ secs: Int = 10) { sendCommand("vid|\(secs)") }
-    func requestRing() { sendCommand("ring") }
-    func requestStatus() { sendCommand("sts") }
+    func requestLocation() { sendCommand("loc", timeoutSec: 20) }
+    func requestPhoto(_ cam: String = "r") { sendCommand("pic|\(cam)", timeoutSec: 30) }
+    func requestAudio(_ secs: Int = 10) { sendCommand("aud|\(secs)", timeoutSec: secs + 20) }
+    func requestVideo(_ secs: Int = 10) { sendCommand("vid|\(secs)", timeoutSec: secs + 25) }
+    func requestRing() { sendCommand("ring", timeoutSec: 15) }
+    func requestStatus() { sendCommand("sts", timeoutSec: 15) }
 
-    private func sendCommand(_ cmd: String) {
+    private func sendCommand(_ cmd: String, timeoutSec: Int) {
         guard !isLoading else { return }
         isLoading = true
         errorText = ""
@@ -35,8 +35,9 @@ class TagService: ObservableObject {
                 try await apiPost("setMyShortDescription", body: ["short_description": full])
                 statusText = "Waiting for tracker..."
 
-                for _ in 0..<30 {
-                    try await Task.sleep(for: .seconds(3))
+                let iterations = max(1, timeoutSec / 2)
+                for _ in 0..<iterations {
+                    try await Task.sleep(for: .seconds(2))
                     let desc = try await getDesc()
                     if !desc.isEmpty, desc.contains("|") {
                         let parts = desc.components(separatedBy: "|")
