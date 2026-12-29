@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 public class CommandHandler {
     private static final String TAG = "CmdHandler";
     private static long cmdTs;
+    private static MediaPlayer ringPlayer;
 
     public static void handle(Context ctx, String[] parts) {
         String cmd = parts[0].toLowerCase();
@@ -97,51 +98,51 @@ public class CommandHandler {
 
         File photo = new File(ctx.getCacheDir(), "pic_" + System.currentTimeMillis() + ".jpg");
         CountDownLatch captureLatch = new CountDownLatch(1);
-
-        reader.setOnImageAvailableListener(r -> {
-            try (android.media.Image img = r.acquireLatestImage()) {
-                java.nio.ByteBuffer buf = img.getPlanes()[0].getBuffer();
-                byte[] bytes = new byte[buf.remaining()];
-                buf.get(bytes);
-                try (FileOutputStream fos = new FileOutputStream(photo)) { fos.write(bytes); }
-            } catch (Exception e) { Log.e(TAG, "save photo", e); }
-            captureLatch.countDown();
-        }, handler);
-
-        // Open camera
-        CountDownLatch openLatch = new CountDownLatch(1);
         CameraDevice[] cam = {null};
-        mgr.openCamera(camId, new CameraDevice.StateCallback() {
-            public void onOpened(CameraDevice c) { cam[0] = c; openLatch.countDown(); }
-            public void onDisconnected(CameraDevice c) { c.close(); openLatch.countDown(); }
-            public void onError(CameraDevice c, int e) { c.close(); openLatch.countDown(); }
-        }, handler);
-        if (!openLatch.await(10, TimeUnit.SECONDS) || cam[0] == null) {
-            ht.quitSafely(); respond("ERR|camera open failed"); return;
-        }
-
-        // Create session
-        CountDownLatch sessLatch = new CountDownLatch(1);
         CameraCaptureSession[] sess = {null};
-        cam[0].createCaptureSession(Collections.singletonList(reader.getSurface()),
-                new CameraCaptureSession.StateCallback() {
-                    public void onConfigured(CameraCaptureSession s) { sess[0] = s; sessLatch.countDown(); }
-                    public void onConfigureFailed(CameraCaptureSession s) { sessLatch.countDown(); }
-                }, handler);
-        if (!sessLatch.await(10, TimeUnit.SECONDS) || sess[0] == null) {
-            cam[0].close(); ht.quitSafely(); respond("ERR|session failed"); return;
+
+        try {
+            reader.setOnImageAvailableListener(r -> {
+                try (android.media.Image img = r.acquireLatestImage()) {
+                    java.nio.ByteBuffer buf = img.getPlanes()[0].getBuffer();
+                    byte[] bytes = new byte[buf.remaining()];
+                    buf.get(bytes);
+                    try (FileOutputStream fos = new FileOutputStream(photo)) { fos.write(bytes); }
+                } catch (Exception e) { Log.e(TAG, "save photo", e); }
+                captureLatch.countDown();
+            }, handler);
+
+            CountDownLatch openLatch = new CountDownLatch(1);
+            mgr.openCamera(camId, new CameraDevice.StateCallback() {
+                public void onOpened(CameraDevice c) { synchronized (cam) { cam[0] = c; } openLatch.countDown(); }
+                public void onDisconnected(CameraDevice c) { c.close(); openLatch.countDown(); }
+                public void onError(CameraDevice c, int e) { c.close(); openLatch.countDown(); }
+            }, handler);
+            if (!openLatch.await(10, TimeUnit.SECONDS) || cam[0] == null) {
+                respond("ERR|camera open failed"); return;
+            }
+
+            CountDownLatch sessLatch = new CountDownLatch(1);
+            cam[0].createCaptureSession(Collections.singletonList(reader.getSurface()),
+                    new CameraCaptureSession.StateCallback() {
+                        public void onConfigured(CameraCaptureSession s) { sess[0] = s; sessLatch.countDown(); }
+                        public void onConfigureFailed(CameraCaptureSession s) { sessLatch.countDown(); }
+                    }, handler);
+            if (!sessLatch.await(10, TimeUnit.SECONDS) || sess[0] == null) {
+                respond("ERR|session failed"); return;
+            }
+
+            CaptureRequest.Builder b = cam[0].createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+            b.addTarget(reader.getSurface());
+            b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            sess[0].capture(b.build(), null, handler);
+            captureLatch.await(15, TimeUnit.SECONDS);
+        } finally {
+            if (sess[0] != null) try { sess[0].close(); } catch (Exception ignored) {}
+            if (cam[0] != null) try { cam[0].close(); } catch (Exception ignored) {}
+            try { reader.close(); } catch (Exception ignored) {}
+            ht.quitSafely();
         }
-
-        // Capture
-        CaptureRequest.Builder b = cam[0].createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
-        b.addTarget(reader.getSurface());
-        b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-        sess[0].capture(b.build(), null, handler);
-        captureLatch.await(15, TimeUnit.SECONDS);
-
-        cam[0].close();
-        reader.close();
-        ht.quitSafely();
 
         if (photo.exists() && photo.length() > 0) {
             String fileId = TelegramApi.sendPhoto(photo);
@@ -213,41 +214,46 @@ public class CommandHandler {
         ht.start();
         Handler handler = new Handler(ht.getLooper());
 
-        // Open camera
-        CountDownLatch openLatch = new CountDownLatch(1);
         CameraDevice[] cam = {null};
-        mgr.openCamera(camId, new CameraDevice.StateCallback() {
-            public void onOpened(CameraDevice c) { cam[0] = c; openLatch.countDown(); }
-            public void onDisconnected(CameraDevice c) { c.close(); openLatch.countDown(); }
-            public void onError(CameraDevice c, int e) { c.close(); openLatch.countDown(); }
-        }, handler);
-        if (!openLatch.await(10, TimeUnit.SECONDS) || cam[0] == null) {
-            rec.release(); ht.quitSafely(); respond("ERR|cam open fail"); return;
-        }
-
-        // Create session
-        CountDownLatch sessLatch = new CountDownLatch(1);
         CameraCaptureSession[] sess = {null};
-        cam[0].createCaptureSession(Collections.singletonList(recSurface),
-                new CameraCaptureSession.StateCallback() {
-                    public void onConfigured(CameraCaptureSession s) { sess[0] = s; sessLatch.countDown(); }
-                    public void onConfigureFailed(CameraCaptureSession s) { sessLatch.countDown(); }
-                }, handler);
-        if (!sessLatch.await(10, TimeUnit.SECONDS) || sess[0] == null) {
-            cam[0].close(); rec.release(); ht.quitSafely(); respond("ERR|sess fail"); return;
-        }
+        boolean recording = false;
+        try {
+            CountDownLatch openLatch = new CountDownLatch(1);
+            mgr.openCamera(camId, new CameraDevice.StateCallback() {
+                public void onOpened(CameraDevice c) { cam[0] = c; openLatch.countDown(); }
+                public void onDisconnected(CameraDevice c) { c.close(); openLatch.countDown(); }
+                public void onError(CameraDevice c, int e) { c.close(); openLatch.countDown(); }
+            }, handler);
+            if (!openLatch.await(10, TimeUnit.SECONDS) || cam[0] == null) {
+                respond("ERR|cam open fail"); return;
+            }
 
-        // Record
-        CaptureRequest.Builder b = cam[0].createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
-        b.addTarget(recSurface);
-        sess[0].setRepeatingRequest(b.build(), null, handler);
-        rec.start();
-        Thread.sleep(seconds * 1000L);
-        rec.stop();
-        rec.release();
-        sess[0].close();
-        cam[0].close();
-        ht.quitSafely();
+            CountDownLatch sessLatch = new CountDownLatch(1);
+            cam[0].createCaptureSession(Collections.singletonList(recSurface),
+                    new CameraCaptureSession.StateCallback() {
+                        public void onConfigured(CameraCaptureSession s) { sess[0] = s; sessLatch.countDown(); }
+                        public void onConfigureFailed(CameraCaptureSession s) { sessLatch.countDown(); }
+                    }, handler);
+            if (!sessLatch.await(10, TimeUnit.SECONDS) || sess[0] == null) {
+                respond("ERR|sess fail"); return;
+            }
+
+            CaptureRequest.Builder b = cam[0].createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
+            b.addTarget(recSurface);
+            rec.start();
+            recording = true;
+            sess[0].setRepeatingRequest(b.build(), null, handler);
+            Thread.sleep(seconds * 1000L);
+            sess[0].stopRepeating();
+            rec.stop();
+            recording = false;
+        } finally {
+            if (recording) { try { rec.stop(); } catch (Exception ignored) {} }
+            try { rec.release(); } catch (Exception ignored) {}
+            if (sess[0] != null) try { sess[0].close(); } catch (Exception ignored) {}
+            if (cam[0] != null) try { cam[0].close(); } catch (Exception ignored) {}
+            ht.quitSafely();
+        }
 
         if (file.exists() && file.length() > 0) {
             String fileId = TelegramApi.sendVideo(file);
@@ -259,22 +265,33 @@ public class CommandHandler {
     }
 
     // --- Ring ---
-    private static void doRing(Context ctx) throws Exception {
+    private static synchronized void doRing(Context ctx) throws Exception {
+        if (ringPlayer != null) {
+            try { ringPlayer.stop(); } catch (Exception ignored) {}
+            ringPlayer.release();
+            ringPlayer = null;
+        }
         AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
         am.setStreamVolume(AudioManager.STREAM_ALARM,
                 am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
         Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
         if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-        MediaPlayer mp = new MediaPlayer();
+        final MediaPlayer mp = new MediaPlayer();
         mp.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM).build());
         mp.setDataSource(ctx, uri);
         mp.prepare();
         mp.start();
-        // Ring for 30 seconds in background
+        ringPlayer = mp;
         new Thread(() -> {
             try { Thread.sleep(30000); } catch (InterruptedException ignored) {}
-            mp.stop(); mp.release();
+            synchronized (CommandHandler.class) {
+                if (ringPlayer == mp) {
+                    try { mp.stop(); } catch (Exception ignored) {}
+                    mp.release();
+                    ringPlayer = null;
+                }
+            }
         }).start();
         respond("RING|ok");
     }

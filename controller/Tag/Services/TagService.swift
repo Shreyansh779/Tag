@@ -26,7 +26,7 @@ class TagService: ObservableObject {
         errorText = ""
         statusText = "Sending..."
 
-        let ts = Int(Date().timeIntervalSince1970)
+        let ts = Int(Date().timeIntervalSince1970 * 1000)
         let full = "\(cmd)|\(ts)"
 
         Task {
@@ -144,6 +144,10 @@ class TagService: ObservableObject {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let _ = try await URLSession.shared.data(for: req)
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw NSError(domain: "Telegram", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode) on \(method)"])
+        }
     }
 }
