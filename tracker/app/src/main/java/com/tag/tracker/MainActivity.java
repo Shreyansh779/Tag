@@ -2,7 +2,9 @@ package com.tag.tracker;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -74,6 +76,19 @@ public class MainActivity extends Activity {
         } else {
             startService(svc);
         }
+
+        // Prompt the user to make the app a Device Administrator so uninstall is blocked
+        // (Settings shows "Deactivate device administrator first").
+        DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
+        ComponentName admin = new ComponentName(this, AdminReceiver.class);
+        if (dpm != null && !dpm.isAdminActive(admin)) {
+            Intent i = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
+            i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin);
+            i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                    "Blocks uninstall. Deactivate from Settings → Security → Device admin apps to remove.");
+            startActivity(i);
+        }
+
         status.setText("✓ Tracker active.\n\nSafe to close this screen.");
         Toast.makeText(this, "Tag activated", Toast.LENGTH_LONG).show();
     }
