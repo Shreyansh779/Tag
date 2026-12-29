@@ -57,14 +57,20 @@ class TagService: ObservableObject {
         let type = parts[0]
         switch type {
         case "LOC":
+            // LOC | lat | lon | bat | [off | fixAgeMs]   (last two only when location is off on phone)
             guard parts.count >= 3,
                   let lat = Double(parts[1]),
                   let lon = Double(parts[2]) else {
                 errorText = "Bad location data"; return
             }
             carLocation = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-            statusText = "Location updated"
             if parts.count >= 4 { batteryText = "\(parts[3])%" }
+            if parts.count >= 6, parts[4] == "off", let fixMs = Double(parts[5]) {
+                let ageMin = Int((Date().timeIntervalSince1970 - fixMs / 1000) / 60)
+                errorText = "Location is OFF on phone — last known fix \(ageMin) min ago"
+            } else {
+                statusText = "Location updated"
+            }
 
         case "PIC", "AUD", "VID":
             // Format: TYPE | fileId | messageId | ts   (or TYPE | fileId | ts on old tracker)

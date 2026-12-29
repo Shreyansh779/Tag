@@ -48,7 +48,16 @@ public class CommandHandler {
         boolean gpsOn = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
         boolean netOn = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
         if (!gpsOn && !netOn) {
-            respond("ERR|location is off on phone");
+            // Location is off: still return the last cached fix if we have one, with a "stale" flag.
+            Location stale = lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER);
+            if (stale == null) stale = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            if (stale == null) stale = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+            if (stale != null) {
+                respond("LOC|" + stale.getLatitude() + "|" + stale.getLongitude()
+                        + "|" + getBattery(ctx) + "|off|" + stale.getTime());
+            } else {
+                respond("ERR|location is off on phone");
+            }
             return;
         }
         Location loc = gpsOn ? lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) : null;
