@@ -9,9 +9,15 @@ struct LibraryView: View {
         NavigationStack {
             Group {
                 if store.items.isEmpty {
-                    ContentUnavailableView("No media yet",
-                        systemImage: "photo.on.rectangle",
-                        description: Text("Captures from the tracker appear here."))
+                    VStack(spacing: 12) {
+                        Image(systemName: "photo.on.rectangle")
+                            .font(.system(size: 48))
+                            .foregroundColor(.secondary)
+                        Text("No media yet").font(.headline)
+                        Text("Captures from the tracker appear here.")
+                            .font(.footnote).foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
                         ForEach(store.grouped(), id: \.date) { group in

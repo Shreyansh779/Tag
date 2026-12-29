@@ -47,10 +47,14 @@ public class CommandHandler {
         LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
         boolean gpsOn = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
         boolean netOn = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        if (!gpsOn && !netOn) {
+            respond("ERR|location is off on phone");
+            return;
+        }
         Location loc = gpsOn ? lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) : null;
         if (loc == null && netOn) loc = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
         if (loc == null) loc = lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER);
-        if (loc == null && (gpsOn || netOn)) {
+        if (loc == null) {
             // Request a fresh one with 15s timeout
             CountDownLatch latch = new CountDownLatch(1);
             Location[] result = {null};
@@ -63,10 +67,6 @@ public class CommandHandler {
             lm.removeUpdates(listener);
             ht.quitSafely();
             loc = result[0];
-        }
-        if (loc == null && !gpsOn && !netOn) {
-            respond("ERR|location is off on phone");
-            return;
         }
         if (loc != null) {
             int bat = getBattery(ctx);
