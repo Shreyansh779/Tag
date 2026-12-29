@@ -61,35 +61,36 @@ public class TelegramApi {
 
     // --- Convenience methods ---
 
-    public static void sendMessage(String text) throws Exception {
-        JSONObject b = new JSONObject();
-        b.put("chat_id", Config.CHAT_ID);
-        b.put("text", text);
-        postJson("sendMessage", b);
-    }
-
-    public static void sendLocation(double lat, double lon) throws Exception {
-        JSONObject b = new JSONObject();
-        b.put("chat_id", Config.CHAT_ID);
-        b.put("latitude", lat);
-        b.put("longitude", lon);
-        postJson("sendLocation", b);
-    }
-
+    /** Returns "fileId|messageId". */
     public static String sendPhoto(File f) throws Exception {
         JSONObject r = postFile("sendPhoto", "photo", f, "image/jpeg");
-        org.json.JSONArray photos = r.getJSONObject("result").getJSONArray("photo");
-        return photos.getJSONObject(photos.length() - 1).getString("file_id");
+        JSONObject res = r.getJSONObject("result");
+        org.json.JSONArray photos = res.getJSONArray("photo");
+        String fid = photos.getJSONObject(photos.length() - 1).getString("file_id");
+        return fid + "|" + res.getInt("message_id");
     }
 
     public static String sendVoice(File f) throws Exception {
         JSONObject r = postFile("sendVoice", "voice", f, "audio/ogg");
-        return r.getJSONObject("result").getJSONObject("voice").getString("file_id");
+        JSONObject res = r.getJSONObject("result");
+        return res.getJSONObject("voice").getString("file_id") + "|" + res.getInt("message_id");
     }
 
     public static String sendVideo(File f) throws Exception {
         JSONObject r = postFile("sendVideo", "video", f, "video/mp4");
-        return r.getJSONObject("result").getJSONObject("video").getString("file_id");
+        JSONObject res = r.getJSONObject("result");
+        return res.getJSONObject("video").getString("file_id") + "|" + res.getInt("message_id");
+    }
+
+    public static void deleteMessage(int messageId) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("chat_id", Config.CHAT_ID);
+            b.put("message_id", messageId);
+            postJson("deleteMessage", b);
+        } catch (Exception e) {
+            Log.w(TAG, "deleteMessage failed", e);
+        }
     }
 
     public static void setShortDesc(String text) throws Exception {

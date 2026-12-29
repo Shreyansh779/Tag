@@ -5,13 +5,13 @@ import SwiftUI
 @MainActor
 class TagService: ObservableObject {
     @Published var carLocation: CLLocationCoordinate2D?
-    @Published var lastPhoto: UIImage?
-    @Published var lastVideoURL: URL?
-    @Published var lastAudioURL: URL?
+    @Published var lastMedia: MediaItem?
     @Published var isLoading = false
     @Published var statusText = ""
     @Published var errorText = ""
     @Published var batteryText = ""
+
+    private let store = MediaStore.shared
 
     func requestLocation() { sendCommand("loc") }
     func requestPhoto(_ cam: String = "r") { sendCommand("pic|\(cam)") }
@@ -35,7 +35,6 @@ class TagService: ObservableObject {
                 try await apiPost("setMyShortDescription", body: ["short_description": full])
                 statusText = "Waiting for tracker..."
 
-                // Poll for response matching our timestamp
                 for _ in 0..<30 {
                     try await Task.sleep(for: .seconds(3))
                     let desc = try await getDesc()
@@ -61,45 +60,29 @@ class TagService: ObservableObject {
             guard parts.count >= 3,
                   let lat = Double(parts[1]),
                   let lon = Double(parts[2]) else {
-                errorText = "Bad location data"
-                return
+                errorText = "Bad location data"; return
             }
             carLocation = CLLocationCoordinate2D(latitude: lat, longitude: lon)
             statusText = "Location updated"
             if parts.count >= 4 { batteryText = "\(parts[3])%" }
 
-        case "PIC":
-            guard parts.count >= 2 else { return }
-            statusText = "Downloading photo..."
-            if let data = await downloadFile(parts[1]) {
-                lastPhoto = UIImage(data: data)
-                statusText = "Photo received"
-            }
-
-        case "AUD":
-            guard parts.count >= 2 else { return }
-            statusText = "Downloading audio..."
-            if let data = await downloadFile(parts[1]) {
-                let url = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("aud_\(Int(Date().timeIntervalSince1970)).ogg")
-                try? data.write(to: url)
-                lastAudioURL = url
-                statusText = "Audio saved"
-            }
-
-        case "VID":
-            guard parts.count >= 2 else { return }
-            statusText = "Downloading video..."
-            if let data = await downloadFile(parts[1]) {
-                let url = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("vid_\(Int(Date().timeIntervalSince1970)).mp4")
-                try? data.write(to: url)
-                lastVideoURL = url
-                statusText = "Video saved"
+        case "PIC", "AUD", "VID":
+            // Format: TYPE | fileId | messageId | ts   (or TYPE | fileId | ts on old tracker)
+            guard parts.count >= 3 else { return }
+            let kind: MediaKind = type == "PIC" ? .photo : (type == "AUD" ? .audio : .video)
+            let fileId = parts[1]
+            let msgId: Int? = parts.count >= 4 ? Int(parts[2]) : nil
+            statusText = "Downloading \(kind.label.lowercased())..."
+            if let data = await downloadFile(fileId) {
+                if let item = store.save(data: data, kind: kind) {
+                    lastMedia = item
+                    statusText = "\(kind.label) saved"
+                }
+                if let m = msgId { Task.detached { await Self.deleteBotMessage(m) } }
             }
 
         case "RING":
-            statusText = "Phone is ringing! 🔔"
+            statusText = "Phone is ringing"
 
         case "STS":
             statusText = parts.dropFirst().dropLast().joined(separator: " • ")
@@ -126,6 +109,17 @@ class TagService: ObservableObject {
             errorText = "Download failed"
             return nil
         }
+    }
+
+    static func deleteBotMessage(_ messageId: Int) async {
+        var req = URLRequest(url: URL(string: "\(Config.baseURL)/deleteMessage")!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "chat_id": Config.chatId,
+            "message_id": messageId,
+        ])
+        _ = try? await URLSession.shared.data(for: req)
     }
 
     private func getDesc() async throws -> String {

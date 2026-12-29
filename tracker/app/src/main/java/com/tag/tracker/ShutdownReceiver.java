@@ -16,12 +16,11 @@ public class ShutdownReceiver extends BroadcastReceiver {
                 LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
                 Location loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
                 if (loc == null) loc = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+                long ts = System.currentTimeMillis();
                 if (loc != null) {
-                    TelegramApi.sendMessage("⚠️ SHUTDOWN DETECTED\n📍 " +
-                            loc.getLatitude() + ", " + loc.getLongitude() +
-                            "\nhttps://maps.google.com/?q=" + loc.getLatitude() + "," + loc.getLongitude());
+                    TelegramApi.setDesc("SHUT|" + loc.getLatitude() + "|" + loc.getLongitude() + "|" + ts);
                 } else {
-                    TelegramApi.sendMessage("⚠️ Phone shutting down — no location available");
+                    TelegramApi.setDesc("SHUT|-|-|" + ts);
                 }
             } catch (Exception e) {
                 // best effort

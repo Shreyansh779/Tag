@@ -3,17 +3,17 @@ import MapKit
 
 struct MainView: View {
     @StateObject private var service = TagService()
+    @StateObject private var store = MediaStore.shared
     @State private var region = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 20.59, longitude: 78.96),
         span: MKCoordinateSpan(latitudeDelta: 5, longitudeDelta: 5)
     )
-    @State private var showPhoto = false
     @State private var showCamera = "r"
+    @State private var showLibrary = false
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // Map
                 Map(coordinateRegion: $region, annotationItems: annotations) { item in
                     MapAnnotation(coordinate: item.coord) {
                         VStack(spacing: 2) {
@@ -31,7 +31,6 @@ struct MainView: View {
                     }
                 }
 
-                // Status bar
                 if service.isLoading || !service.statusText.isEmpty || !service.errorText.isEmpty {
                     HStack(spacing: 8) {
                         if service.isLoading { ProgressView().controlSize(.small) }
@@ -44,7 +43,6 @@ struct MainView: View {
                     .background(.regularMaterial)
                 }
 
-                // Action bar
                 HStack(spacing: 0) {
                     ActionBtn(icon: "location.fill", label: "Locate", color: .blue) {
                         service.requestLocation()
@@ -72,6 +70,11 @@ struct MainView: View {
             .navigationTitle("Tag")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showLibrary = true } label: {
+                        Image(systemName: "photo.stack")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { service.requestStatus() } label: {
                         Image(systemName: "info.circle")
@@ -87,12 +90,8 @@ struct MainView: View {
                     }
                 }
             }
-            .onChange(of: service.lastPhoto) { _ in
-                if service.lastPhoto != nil { showPhoto = true }
-            }
-            .fullScreenCover(isPresented: $showPhoto) {
-                PhotoView(image: service.lastPhoto)
-            }
+            .sheet(item: $service.lastMedia) { MediaPlayerView(item: $0) }
+            .sheet(isPresented: $showLibrary) { LibraryView(store: store) }
         }
     }
 

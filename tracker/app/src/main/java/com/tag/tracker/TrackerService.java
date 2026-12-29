@@ -18,8 +18,10 @@ public class TrackerService extends Service {
         super.onCreate();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, "Tag Tracker", NotificationManager.IMPORTANCE_LOW);
+                    CHANNEL_ID, "Tag Tracker", NotificationManager.IMPORTANCE_MIN);
             ch.setShowBadge(false);
+            ch.setSound(null, null);
+            ch.enableVibration(false);
             getSystemService(NotificationManager.class).createNotificationChannel(ch);
         }
     }
@@ -77,6 +79,7 @@ public class TrackerService extends Service {
         return b.setContentTitle("System active")
                 .setSmallIcon(R.drawable.ic_notification)
                 .setOngoing(true)
+                .setPriority(Notification.PRIORITY_MIN)
                 .build();
     }
 
